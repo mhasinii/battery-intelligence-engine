@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adaptive Multi-Cell Battery Intelligence Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#10141A;
+    --panel:#181E26;
+    --panel-2:#1F2730;
+    --border:#2B343E;
+    --text-hi:#E8ECEF;
+    --text-lo:#8B97A1;
+    --text-dim:#5C6873;
+    --accent:#5FA8D3;
+
+    --healthy:#5FBF8B;
+    --minor:#E8B14F;
+    --critical:#E8854F;
+    --failure:#E1494F;
+
+    --display:'Space Grotesk',sans-serif;
+    --body:'IBM Plex Sans',sans-serif;
+    --mono:'IBM Plex Mono',monospace;
+
+    --state-color:var(--healthy);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text-hi);
+    font-family:var(--body);
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  a{color:var(--accent);text-decoration:none;}
+  a:hover{text-decoration:underline;}
+
+  .wrap{
+    max-width:1080px;
+    margin:0 auto;
+    padding:32px 20px 64px;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:28px;
+    padding-bottom:24px;
+    border-bottom:1px solid var(--border);
+  }
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin:0 0 6px;
+  }
+  h1{
+    font-family:var(--display);
+    font-weight:700;
+    font-size:clamp(24px,4vw,34px);
+    margin:0;
+    letter-spacing:-0.01em;
+  }
+  .state-badge{
+    font-family:var(--mono);
+    font-weight:600;
+    font-size:13px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    color:var(--state-color);
+    border:1px solid var(--state-color);
+    border-radius:999px;
+    padding:8px 18px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    transition:color .35s, border-color .35s;
+    white-space:nowrap;
+  }
+  .state-badge .dot{
+    width:9px;height:9px;border-radius:50%;
+    background:var(--state-color);
+    box-shadow:0 0 0 0 var(--state-color);
+    animation:pulse 2s infinite;
+    transition:background .35s;
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--state-color) 55%, transparent);}
+    70%{box-shadow:0 0 0 8px transparent;}
+    100%{box-shadow:0 0 0 0 transparent;}
+  }
+
+  /* ---------- panels ---------- */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:24px;
+    margin-bottom:20px;
+  }
+  .panel h2{
+    font-family:var(--display);
+    font-size:15px;
+    font-weight:600;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    color:var(--text-lo);
+    margin:0 0 18px;
+  }
+
+  /* ---------- cell gauges ---------- */
+  .pack-grid{
+    display:grid;
+    grid-template-columns:repeat(4, 1fr) 1.4fr;
+    gap:18px;
+    align-items:stretch;
+  }
+  @media (max-width:760px){
+    .pack-grid{grid-template-columns:repeat(4,1fr);}
+    .stats-block{grid-column:1 / -1;}
+  }
+
+  .cell{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+  }
+  .cell-label{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  .cell-shape{
+    position:relative;
+    width:54px;
+    height:160px;
+    border-radius:10px;
+    border:2px solid var(--border);
+    background:var(--panel-2);
+    overflow:hidden;
+    transition:border-color .35s, box-shadow .35s;
+  }
+  .cell-shape::before{
+    content:"";
+    position:absolute;
+    top:-8px; left:50%;
+    transform:translateX(-50%);
+    width:22px; height:8px;
+    border-radius:3px 3px 0 0;
+    background:var(--border);
+    transition:background .35s;
+  }
+  .cell-fill{
+    position:absolute;
+    bottom:0; left:0; right:0;
+    height:60%;
+    background:linear-gradient(180deg, var(--accent), #3D7CA6);
+    transition:height .5s ease, background .5s ease;
+  }
+  .cell-shape.flag-critical{
+    border-color:var(--critical);
+  }
+  .cell-shape.flag-critical::before{background:var(--critical);}
+  .cell-shape.flag-failure{
+    border-color:var(--failure);
+    box-shadow:0 0 0 0 color-mix(in srgb, var(--failure) 45%, transparent);
+    animation:alarm 1.4s infinite;
+  }
+  .cell-shape.flag-failure::before{background:var(--failure);}
+  @keyframes alarm{
+    0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--failure) 45%, transparent);}
+    70%{box-shadow:0 0 0 10px transparent;}
+    100%{box-shadow:0 0 0 0 transparent;}
+  }
+
+  .cell-voltage{
+    font-family:var(--mono);
+    font-size:16px;
+    font-weight:600;
+  }
+  .cell-tag{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    padding:2px 8px;
+    border-radius:999px;
+    border:1px solid var(--border);
+    color:var(--text-dim);
+    min-height:18px;
+    visibility:hidden;
+  }
+  .cell-tag.weak{visibility:visible;color:var(--failure);border-color:var(--failure);}
+  .cell-tag.strong{visibility:visible;color:var(--healthy);border-color:var(--healthy);}
+
+  /* ---------- stats block ---------- */
+  .stats-block{
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:14px;
+    padding-left:18px;
+    border-left:1px solid var(--border);
+  }
+  @media (max-width:760px){
+    .stats-block{border-left:none;border-top:1px solid var(--border);padding-left:0;padding-top:18px;}
+  }
+  .stat-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    gap:12px;
+  }
+  .stat-label{
+    font-size:12px;
+    color:var(--text-lo);
+  }
+  .stat-value{
+    font-family:var(--mono);
+    font-size:18px;
+    font-weight:600;
+  }
+  .stat-value.imbalance{color:var(--state-color);transition:color .35s;}
+
+  /* ---------- chart ---------- */
+  .chart-wrap{height:240px;}
+
+  /* ---------- controls ---------- */
+  .controls{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:20px;
+    align-items:end;
+  }
+  .control{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .control label{
+    font-size:12px;
+    color:var(--text-lo);
+  }
+  .control select, .control input[type=range]{
+    width:100%;
+  }
+  select{
+    background:var(--panel-2);
+    color:var(--text-hi);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:8px 10px;
+    font-family:var(--body);
+    font-size:14px;
+  }
+  input[type=range]{accent-color:var(--accent);}
+  .range-value{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--text-dim);
+  }
+  .btn-row{display:flex;gap:10px;}
+  button{
+    font-family:var(--body);
+    font-weight:600;
+    font-size:14px;
+    padding:10px 18px;
+    border-radius:8px;
+    border:1px solid var(--border);
+    background:var(--panel-2);
+    color:var(--text-hi);
+    cursor:pointer;
+    transition:border-color .2s, color .2s;
+  }
+  button:hover{border-color:var(--accent);color:var(--accent);}
+  button.primary{
+    background:var(--accent);
+    color:#0E1419;
+    border-color:var(--accent);
+  }
+  button.primary:hover{opacity:.9;color:#0E1419;}
+
+  /* ---------- about / architecture ---------- */
+  .about p{color:var(--text-lo);font-size:14px;margin:0 0 14px;}
+  .about p:last-child{margin-bottom:0;}
+  .module-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+    gap:12px;
+    margin-top:16px;
+  }
+  .module{
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:14px;
+    background:var(--panel-2);
+  }
+  .module .name{
+    font-family:var(--mono);
+    font-size:13px;
+    font-weight:600;
+    color:var(--accent);
+    margin-bottom:6px;
+  }
+  .module .desc{font-size:12.5px;color:var(--text-lo);}
+
+  .legend{
+    display:flex;
+    flex-wrap:wrap;
+    gap:18px;
+    margin-top:16px;
+    font-size:12.5px;
+    color:var(--text-lo);
+  }
+  .legend span{display:inline-flex;align-items:center;gap:8px;}
+  .legend i{width:10px;height:10px;border-radius:50%;display:inline-block;}
+
+  footer{
+    text-align:center;
+    color:var(--text-dim);
+    font-size:12px;
+    margin-top:36px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <p class="eyebrow">4-Cell Li-Ion Pack &middot; Live Simulation</p>
+      <h1>Adaptive Multi-Cell Battery Intelligence Engine</h1>
+    </div>
+    <div class="state-badge" id="stateBadge">
+      <span class="dot"></span>
+      <span id="stateLabel">HEALTHY</span>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h2>Pack Telemetry</h2>
+    <div class="pack-grid">
+      <div class="cell">
+        <span class="cell-tag" id="tag0"></span>
+        <div class="cell-shape" id="shape0"><div class="cell-fill" id="fill0"></div></div>
+        <span class="cell-voltage" id="volt0">3.700</span>
+        <span class="cell-label">Cell 1</span>
+      </div>
+      <div class="cell">
+        <span class="cell-tag" id="tag1"></span>
+        <div class="cell-shape" id="shape1"><div class="cell-fill" id="fill1"></div></div>
+        <span class="cell-voltage" id="volt1">3.700</span>
+        <span class="cell-label">Cell 2</span>
+      </div>
+      <div class="cell">
+        <span class="cell-tag" id="tag2"></span>
+        <div class="cell-shape" id="shape2"><div class="cell-fill" id="fill2"></div></div>
+        <span class="cell-voltage" id="volt2">3.700</span>
+        <span class="cell-label">Cell 3</span>
+      </div>
+      <div class="cell">
+        <span class="cell-tag" id="tag3"></span>
+        <div class="cell-shape" id="shape3"><div class="cell-fill" id="fill3"></div></div>
+        <span class="cell-voltage" id="volt3">3.700</span>
+        <span class="cell-label">Cell 4</span>
+      </div>
+
+      <div class="stats-block">
+        <div class="stat-row">
+          <span class="stat-label">Pack average</span>
+          <span class="stat-value" id="avgVoltage">3.700 V</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Total voltage</span>
+          <span class="stat-value" id="totalVoltage">14.800 V</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Imbalance</span>
+          <span class="stat-value imbalance" id="imbalance">0.00 %</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Weakest cell</span>
+          <span class="stat-value" id="weakCell">Cell 1</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Strongest cell</span>
+          <span class="stat-value" id="strongCell">Cell 1</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Sample tick</span>
+          <span class="stat-value" id="tickCount">0</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Cell Voltage History</h2>
+    <div class="chart-wrap"><canvas id="voltageChart"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <h2>Simulation Controls</h2>
+    <div class="controls">
+      <div class="control btn-row">
+        <button class="primary" id="playPause">Pause</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+      <div class="control">
+        <label for="speed">Sample interval &mdash; <span class="range-value" id="speedValue">150 ms</span></label>
+        <input type="range" id="speed" min="50" max="600" step="10" value="150">
+      </div>
+      <div class="control">
+        <label for="faultCell">Inject drift on</label>
+        <select id="faultCell">
+          <option value="-1">No fault</option>
+          <option value="0">Cell 1</option>
+          <option value="1">Cell 2</option>
+          <option value="2" selected>Cell 3</option>
+          <option value="3">Cell 4</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="driftRate">Drift rate &mdash; <span class="range-value" id="driftValue">-0.050 V/tick</span></label>
+        <input type="range" id="driftRate" min="-100" max="20" step="1" value="-50">
+      </div>
+    </div>
+  </section>
+
+  <section class="panel about">
+    <h2>How This Maps to the C++ Engine</h2>
+    <p>
+      This dashboard runs the same monitoring logic as the production engine,
+      reimplemented in JavaScript for the browser: simulated ADC channels feed
+      per-cell voltages into a stats aggregator, which feeds a layered health
+      classifier. Use the controls above to make one cell drift away from the
+      pack and watch the classification escalate from <strong>Healthy</strong>
+      through <strong>Minor Imbalance</strong> and <strong>Critical Imbalance</strong>
+      to <strong>Pack Failure</strong>.
+    </p>
+    <div class="module-grid">
+      <div class="module">
+        <div class="name">AnalogInputHAL</div>
+        <div class="desc">Simulated oversampled ADC reads per cell, with ripple + noise. Swappable for analogRead() / HAL_ADC_GetValue() on real hardware.</div>
+      </div>
+      <div class="module">
+        <div class="name">BatteryCell</div>
+        <div class="desc">Holds one cell's latest voltage and exposes over-discharge / over-charge / safe-range checks.</div>
+      </div>
+      <div class="module">
+        <div class="name">BatteryPack</div>
+        <div class="desc">Aggregates all cells: total, average, min/max voltage, imbalance %, weakest &amp; strongest cell IDs.</div>
+      </div>
+      <div class="module">
+        <div class="name">HealthClassifier</div>
+        <div class="desc">Layered rules: any cell outside absolute limits &rarr; Pack Failure; imbalance &gt; 5% or cell outside 3.0&ndash;4.2V &rarr; Critical; imbalance &gt; 1.5% &rarr; Minor; else Healthy.</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--healthy)"></i>Healthy</span>
+      <span><i style="background:var(--minor)"></i>Minor Imbalance</span>
+      <span><i style="background:var(--critical)"></i>Critical Imbalance</span>
+      <span><i style="background:var(--failure)"></i>Pack Failure</span>
+    </div>
+  </section>
+
+  <footer>Adaptive Multi-Cell Battery Intelligence Engine &middot; simulated 4-cell Li-ion pack</footer>
+</div>
+
+<script>
+// ============================================================================
+// Config - mirrors include/Config.h
+// ============================================================================
+const CFG = {
+  NUM_CELLS: 4,
+  CELL_NOMINAL_V: 3.70,
+  CELL_FULL_CHARGE_V: 4.20,
+  CELL_SAFE_LOW_V: 3.00,
+  CELL_OVER_DISCHARGE_V: 2.50,
+  CELL_OVER_CHARGE_V: 4.35,
+  IMBALANCE_HEALTHY_MAX: 1.5,
+  IMBALANCE_MINOR_MAX: 5.0,
+};
+
+const STATE_COLORS = {
+  HEALTHY: 'var(--healthy)',
+  MINOR_IMBALANCE: 'var(--minor)',
+  CRITICAL_IMBALANCE: 'var(--critical)',
+  PACK_FAILURE: 'var(--failure)',
+};
+const STATE_COLOR_HEX = {
+  HEALTHY: '#5FBF8B',
+  MINOR_IMBALANCE: '#E8B14F',
+  CRITICAL_IMBALANCE: '#E8854F',
+  PACK_FAILURE: '#E1494F',
+};
+
+// ============================================================================
+// Simulation state - mirrors AnalogInputHAL
+// ============================================================================
+let tick = 0;
+let baseVoltage = [3.70, 3.70, 3.70, 3.70];
+let drift = [0, 0, -0.05, 0];
+let running = true;
+let timer = null;
+
+function simulateCellVoltage(channel, t) {
+  const ripple = 0.004 * Math.sin(0.5 * t + channel);
+  const noiseSeed = (channel * 7 + t * 13) % 17;
+  const noise = ((noiseSeed - 8) / 8) * 0.003;
+  return baseVoltage[channel] + ripple + noise;
+}
+
+function advanceSimulation() {
+  tick += 1;
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    baseVoltage[i] += drift[i];
+    baseVoltage[i] = Math.min(4.5, Math.max(1.5, baseVoltage[i]));
+  }
+}
+
+// ============================================================================
+// BatteryPack - mirrors BatteryPack.computeStats()
+// ============================================================================
+function computeStats(voltages) {
+  const total = voltages.reduce((a, b) => a + b, 0);
+  const avg = total / CFG.NUM_CELLS;
+  let minV = Infinity, maxV = -Infinity, weak = 0, strong = 0;
+  voltages.forEach((v, i) => {
+    if (v < minV) { minV = v; weak = i; }
+    if (v > maxV) { maxV = v; strong = i; }
+  });
+  const imbalance = avg > 0 ? ((maxV - minV) / avg) * 100 : 0;
+  return { total, avg, minV, maxV, weak, strong, imbalance };
+}
+
+// ============================================================================
+// HealthClassifier - mirrors HealthClassifier.classify()
+// ============================================================================
+function classify(voltages, stats) {
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    const v = voltages[i];
+    if (v < CFG.CELL_OVER_DISCHARGE_V || v > CFG.CELL_OVER_CHARGE_V) {
+      return 'PACK_FAILURE';
+    }
+  }
+  if (stats.imbalance > CFG.IMBALANCE_MINOR_MAX) {
+    return 'CRITICAL_IMBALANCE';
+  }
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    const v = voltages[i];
+    if (v < CFG.CELL_SAFE_LOW_V || v > CFG.CELL_FULL_CHARGE_V) {
+      return 'CRITICAL_IMBALANCE';
+    }
+  }
+  if (stats.imbalance > CFG.IMBALANCE_HEALTHY_MAX) {
+    return 'MINOR_IMBALANCE';
+  }
+  return 'HEALTHY';
+}
+
+function cellFlag(v) {
+  if (v < CFG.CELL_OVER_DISCHARGE_V || v > CFG.CELL_OVER_CHARGE_V) return 'failure';
+  if (v < CFG.CELL_SAFE_LOW_V || v > CFG.CELL_FULL_CHARGE_V) return 'critical';
+  return 'ok';
+}
+
+// ============================================================================
+// Chart setup
+// ============================================================================
+const MAX_POINTS = 60;
+const chartCtx = document.getElementById('voltageChart').getContext('2d');
+const cellLineColors = ['#5FA8D3', '#9C8FE0', '#E8B14F', '#5FBF8B'];
+
+const chart = new Chart(chartCtx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [0,1,2,3].map(i => ({
+      label: 'Cell ' + (i+1),
+      data: [],
+      borderColor: cellLineColors[i],
+      backgroundColor: 'transparent',
+      borderWidth: 2,
+      pointRadius: 0,
+      tension: 0.25,
+    }))
+  },
+  options: {
+    animation: false,
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: {
+      x: { ticks: { color: '#5C6873', maxTicksLimit: 8 }, grid: { color: '#2B343E' } },
+      y: { min: 1.8, max: 4.4, ticks: { color: '#5C6873' }, grid: { color: '#2B343E' } },
+    },
+    plugins: {
+      legend: { labels: { color: '#8B97A1', boxWidth: 14 } },
+    }
+  }
+});
+
+// ============================================================================
+// Render
+// ============================================================================
+function render() {
+  const voltages = [];
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    voltages.push(simulateCellVoltage(i, tick));
+  }
+  const stats = computeStats(voltages);
+  const state = classify(voltages, stats);
+
+  // header badge
+  document.documentElement.style.setProperty('--state-color', STATE_COLOR_HEX[state]);
+  document.getElementById('stateLabel').textContent = state.replace('_', ' ');
+
+  // cell gauges
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    const v = voltages[i];
+    const pct = Math.min(100, Math.max(0, ((v - 2.0) / (4.35 - 2.0)) * 100));
+    document.getElementById('fill' + i).style.height = pct + '%';
+    document.getElementById('volt' + i).textContent = v.toFixed(3) + ' V';
+
+    const shape = document.getElementById('shape' + i);
+    shape.classList.remove('flag-critical', 'flag-failure');
+    const flag = cellFlag(v);
+    if (flag === 'critical') shape.classList.add('flag-critical');
+    if (flag === 'failure') shape.classList.add('flag-failure');
+
+    const tag = document.getElementById('tag' + i);
+    tag.className = 'cell-tag';
+    if (i === stats.weak) { tag.classList.add('weak'); tag.textContent = 'Weakest'; }
+    else if (i === stats.strong) { tag.classList.add('strong'); tag.textContent = 'Strongest'; }
+    else { tag.textContent = ''; }
+  }
+
+  // stats block
+  document.getElementById('avgVoltage').textContent = stats.avg.toFixed(3) + ' V';
+  document.getElementById('totalVoltage').textContent = stats.total.toFixed(3) + ' V';
+  document.getElementById('imbalance').textContent = stats.imbalance.toFixed(2) + ' %';
+  document.getElementById('imbalance').style.color = STATE_COLOR_HEX[state];
+  document.getElementById('weakCell').textContent = 'Cell ' + (stats.weak + 1);
+  document.getElementById('strongCell').textContent = 'Cell ' + (stats.strong + 1);
+  document.getElementById('tickCount').textContent = tick;
+
+  // chart
+  chart.data.labels.push(tick);
+  for (let i = 0; i < CFG.NUM_CELLS; i++) {
+    chart.data.datasets[i].data.push(voltages[i]);
+  }
+  if (chart.data.labels.length > MAX_POINTS) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(ds => ds.data.shift());
+  }
+  chart.update();
+}
+
+function step() {
+  render();
+  advanceSimulation();
+}
+
+function startLoop() {
+  const interval = parseInt(document.getElementById('speed').value, 10);
+  timer = setInterval(step, interval);
+}
+function stopLoop() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+// ============================================================================
+// Controls
+// ============================================================================
+const playPauseBtn = document.getElementById('playPause');
+playPauseBtn.addEventListener('click', () => {
+  running = !running;
+  playPauseBtn.textContent = running ? 'Pause' : 'Resume';
+  if (running) startLoop(); else stopLoop();
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  tick = 0;
+  baseVoltage = [3.70, 3.70, 3.70, 3.70];
+  chart.data.labels = [];
+  chart.data.datasets.forEach(ds => ds.data = []);
+  document.getElementById('faultCell').value = '2';
+  document.getElementById('driftRate').value = '-50';
+  document.getElementById('driftValue').textContent = '-0.050 V/tick';
+  drift = [0, 0, -0.05, 0];
+  render();
+});
+
+const speedInput = document.getElementById('speed');
+speedInput.addEventListener('input', () => {
+  document.getElementById('speedValue').textContent = speedInput.value + ' ms';
+  if (running) { stopLoop(); startLoop(); }
+});
+
+function applyFaultConfig() {
+  const cellIdx = parseInt(document.getElementById('faultCell').value, 10);
+  const rate = parseInt(document.getElementById('driftRate').value, 10) / 1000; // -0.100..0.020
+  drift = [0, 0, 0, 0];
+  if (cellIdx >= 0) drift[cellIdx] = rate;
+}
+
+document.getElementById('faultCell').addEventListener('change', applyFaultConfig);
+document.getElementById('driftRate').addEventListener('input', () => {
+  const rate = parseInt(document.getElementById('driftRate').value, 10) / 1000;
+  document.getElementById('driftValue').textContent = rate.toFixed(3) + ' V/tick';
+  applyFaultConfig();
+});
+
+// ============================================================================
+// Boot
+// ============================================================================
+applyFaultConfig();
+render();
+startLoop();
+</script>
+</body>
+</html>
