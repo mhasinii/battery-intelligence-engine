@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "author": "Battery Intelligence Engine",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": -120, "left": 320, "attrs": { "value": "74" } },
+    { "type": "wokwi-potentiometer", "id": "pot2", "top": -120, "left": 460, "attrs": { "value": "74" } },
+    { "type": "wokwi-potentiometer", "id": "pot3", "top": 60,  "left": 320, "attrs": { "value": "74" } },
+    { "type": "wokwi-potentiometer", "id": "pot4", "top": 60,  "left": 460, "attrs": { "value": "74" } }
+  ],
+  "connections": [
+    [ "uno:5V",  "pot1:VCC", "red",   [ "v20" ] ],
+    [ "uno:GND.1", "pot1:GND", "black", [ "v30" ] ],
+    [ "uno:A0",  "pot1:SIG", "green", [ "v10" ] ],
+
+    [ "uno:5V",  "pot2:VCC", "red",   [ "v40" ] ],
+    [ "uno:GND.1", "pot2:GND", "black", [ "v50" ] ],
+    [ "uno:A1",  "pot2:SIG", "green", [ "v15" ] ],
+
+    [ "uno:5V",  "pot3:VCC", "red",   [ "v60" ] ],
+    [ "uno:GND.1", "pot3:GND", "black", [ "v70" ] ],
+    [ "uno:A2",  "pot3:SIG", "green", [ "v25" ] ],
+
+    [ "uno:5V",  "pot4:VCC", "red",   [ "v80" ] ],
+    [ "uno:GND.1", "pot4:GND", "black", [ "v90" ] ],
+    [ "uno:A3",  "pot4:SIG", "green", [ "v35" ] ]
+  ],
+  "dependencies": {}
+}
